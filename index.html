@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔥 챌린지! 전신 모션 마스터 게임 🔥</title>
+    
+    <!-- MediaPipe Pose 관련 필수 스크립트 -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: radial-gradient(circle, #1a1c2e 0%, #0d0e15 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-family: 'Malgun Gothic', sans-serif;
+            overflow: hidden;
+            color: white;
+        }
+
+        /* 미션 상단 바 - 전광판 스타일 */
+        #mission-bar {
+            background: linear-gradient(135deg, #2b1055, #7597de);
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 24px;
+            font-weight: 900;
+            color: #ffffff;
+            border: 3px solid #00f2fe;
+            text-align: center;
+            min-width: 600px;
+            box-shadow: 0 0 20px rgba(0, 242, 254, 0.6);
+            margin-bottom: 20px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        #main-layout {
+            display: flex;
+            gap: 25px;
+            align-items: stretch;
+            height: 520px;
+        }
+
+        /* 왼쪽: 미션 가이드 영역 */
+        #example-container {
+            width: 300px;
+            background: rgba(20, 24, 45, 0.85);
+            border: 2px solid #3d4675;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-sizing: border-box;
+        }
+
+        .example-title {
+            font-size: 18px;
+            color: #00f2fe;
+            font-weight: bold;
+            text-shadow: 0 0 8px rgba(0, 242, 254, 0.4);
+            margin-bottom: 15px;
+        }
+
+        #pose-visual-box {
+            flex: 1;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(5, 8, 22, 0.6);
+            border-radius: 12px;
+            border: 2px dashed #3d4675;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+
+        #pose-visual-box svg {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+
+        /* 가운데: 오락실 느낌의 카메라 영역 */
+        #game-container {
+            position: relative;
+            width: 680px;
+            height: 520px;
+            border-radius: 16px;
+            overflow: hidden;
+            background: #050816;
+            border: 4px solid #3d4675;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+        }
+
+        #webcam {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+
+        #output-canvas {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            transform: scaleX(-1);
+        }
+
+        /* 실시간 콤보/이펙트 레이어 */
+        #hud-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 4;
+            text-align: right;
+            pointer-events: none;
+        }
+        #score-view { font-size: 28px; font-weight: bold; color: #ffeb3b; text-shadow: 0 2px 5px black; }
+        #combo-view { font-size: 22px; font-weight: bold; color: #ff4757; text-shadow: 0 2px 5px black; display:none; }
+
+        /* 대성공 퍼펙트 연출 */
+        #feedback-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 242, 254, 0.15);
+            z-index: 5;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+        #feedback-text {
+            font-size: 80px;
+            font-weight: 900;
+            color: #2ed573;
+            text-shadow: 0 0 20px rgba(46, 213, 115, 0.8);
+            animation: popCheck 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        #game-over-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 12, 22, 0.95);
+            z-index: 9;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        /* 오른쪽: 순위 정보 및 순서 패널 */
+        #scoreboard {
+            width: 260px;
+            background: rgba(20, 24, 45, 0.85);
+            border: 2px solid #3d4675;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-sizing: border-box;
+        }
+
+        .board-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        #timer { font-size: 36px; font-weight: bold; color: #ff4757; text-align: center; text-shadow: 0 0 10px rgba(255,71,87,0.3); }
+
+        .order-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            padding: 10px;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.05);
+            align-items: center;
+        }
+        .order-item.current {
+            background: rgba(0, 242, 254, 0.15);
+            border: 1px solid #00f2fe;
+            font-weight: bold;
+            color: #00f2fe;
+        }
+        .order-item.clear {
+            text-decoration: line-through;
+            color: #636e72;
+            background: rgba(46, 213, 115, 0.08);
+            border: 1px solid rgba(46, 213, 115, 0.2);
+        }
+
+        #reset-btn {
+            width: 100%;
+            padding: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #2ed573, #1abc9c);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(46, 213, 115, 0.4);
+            transition: 0.2s;
+        }
+        #reset-btn:hover { transform: scale(1.02); }
+
+        @keyframes popCheck {
+            0% { transform: scale(0.3) rotate(-10deg); opacity: 0; }
+            70% { transform: scale(1.2) rotate(5deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="mission-bar">🎮 모션 챌린지 룸에 오신 것을 환영합니다!</div>
+
+    <div id="main-layout">
+        <!-- 왼쪽: 실시간 목표 자세 뷰어 -->
+        <div id="example-container">
+            <div class="example-title">⚡ MISSION POSE</div>
+            <div id="pose-visual-box"></div>
+            <div id="pose-desc" style="text-align:center; font-weight:bold; color:#ffeb3b; font-size:14px; min-height:40px;">대기 중</div>
+        </div>
+
+        <!-- 가운데: 인터랙티브 카메라 판 -->
+        <div id="game-container">
+            <video id="webcam" autoplay playsinline></video>
+            <canvas id="output-canvas" width="680" height="520"></canvas>
+            
+            <!-- 실시간 HUD 정보창 (점수 및 콤보) -->
+            <div id="hud-display">
+                <div id="score-view">SCORE: 0</div>
+                <div id="combo-view">0 COMBO 🔥</div>
+            </div>
+
+            <!-- 미션 성공 연출 오버레이 -->
+            <div id="feedback-overlay">
+                <div id="feedback-text">PERFECT!</div>
+                <div style="font-size:40px; margin-top:10px;">⚡⚡⚡</div>
+            </div>
+
+            <!-- 게임 결과 오버레이 -->
+            <div id="game-over-screen">
+                <div style="font-size:46px; font-weight:bold; color:#ffeb3b; text-shadow: 0 0 15px rgba(255,235,59,0.5);">👑 MISSION COMPLETE!</div>
+                <div id="final-score" style="font-size:24px; color:#fff; margin:10px 0;">최종 점수: 0점</div>
+                <div style="color: #6c5ce7; font-size: 16px; font-weight:bold;">친구들과 기록을 비교해보세요!</div>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 계판 및 타이머 -->
+        <div id="scoreboard">
+            <div class="board-section">
+                <div style="font-size: 13px; color: #aaa; text-align:center; font-weight:bold;">⏱️ TIME</div>
+                <div id="timer">0초</div>
+                
+                <div style="font-size: 14px; font-weight: bold; color: #00f2fe; margin: 10px 0 5px 0;">STAGE PROGRESS</div>
+                <div id="step-0" class="order-item"><span>1단계: 🙌 하이 만세</span><span class="status">대기</span></div>
+                <div id="step-1" class="order-item"><span>2단계: 👐 와이드 팔 벌리기</span><span class="status">대기</span></div>
+                <div id="step-2" class="order-item"><span>3단계:  Leg 오픈 스플릿</span><span class="status">대기</span></div>
+                <div id="step-3" class="order-item"><span>4단계: 🦩 홍학 밸런스</span><span class="status">대기</span></div>
+                <div id="step-4" class="order-item"><span>5단계: 🏋️ 하프 스쿼트 [보스]</span><span class="status">대기</span></div>
+            </div>
+            <button id="reset-btn" onclick="startGame()">게임 개시 / RESTART</button>
+        </div>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('webcam');
+        const canvasElement = document.getElementById('output-canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        
+        const missionBar = document.getElementById('mission-bar');
+        const poseVisualBox = document.getElementById('pose-visual-box');
+        const poseDesc = document.getElementById('pose-desc');
+        const feedbackOverlay = document.getElementById('feedback-overlay');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const scoreView = document.getElementById('score-view');
+        const comboView = document.getElementById('combo-view');
+
+        const svgHeader = `<svg viewBox="0 0 100 140" fill="none" stroke="#00f2fe" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="50" cy="25" r="10" fill="#00f2fe" stroke="none"/>
+            <line x1="50" y1="35" x2="50" y2="80" stroke="#ffeb3b" stroke-width="8"/>`;
+        const svgFooter = `</svg>`;
+
+        // 미션 정의 스펙 (5단계 스쿼트 추가)
+        const missions = [
+            { title: "1단계: 하늘 향해 🙌 [하이 만세]", desc: "두 손목을 머리 위 높이로 쭉 뻗으세요!", svg: svgHeader + `<line x1="50" y1="45" x2="25" y2="20" /><line x1="25" y1="20" x2="20" y2="5" /><line x1="50" y1="45" x2="75" y2="20" /><line x1="75" y1="20" x2="80" y2="5" /><line x1="50" y1="80" x2="40" y2="110" /><line x1="40" y1="110" x2="40" y2="135" /><line x1="50" y1="80" x2="60" y2="110" /><line x1="60" y1="110" x2="60" y2="135" />` + svgFooter },
+            { title: "2단계: 옆으로 쭉! 👐 [와이드 오픈]", desc: "양팔을 수평으로 넓게 펼치세요!", svg: svgHeader + `<line x1="50" y1="45" x2="20" y2="45" /><line x1="20" y1="45" x2="5" y2="45" /><line x1="50" y1="45" x2="80" y2="45" /><line x1="80" y1="45" x2="95" y2="45" /><line x1="50" y1="80" x2="42" y2="110" /><line x1="42" y1="110" x2="42" y2="135" /><line x1="50" y1="80" x2="58" y2="110" /><line x1="58" y1="110" x2="58" y2="135" />` + svgFooter },
+            { title: "3단계: 양발을 넓게! 🦵 [스플릿 자세]", desc: "양발의 보폭을 어깨너비보다 2배 벌리세요!", svg: svgHeader + `<line x1="50" y1="45" x2="35" y2="65" /><line x1="50" y1="45" x2="65" y2="65" /><line x1="50" y1="80" x2="25" y2="105" /><line x1="25" y1="105" x2="15" y2="135" /><line x1="50" y1="80" x2="75" y2="105" /><line x1="75" y1="105" x2="85" y2="135" />` + svgFooter },
+            { title: "4단계: 중심 잡기! 🦩 [홍학 밸런스]", desc: "어느 쪽이든 발 하나를 공중에 띄우세요!", svg: svgHeader + `<line x1="50" y1="45" x2="30" y2="35" /><line x1="50" y1="45" x2="70" y2="35" /><line x1="50" y1="80" x2="50" y2="110" /><line x1="50" y1="110" x2="50" y2="135" /><line x1="50" y1="80" x2="25" y2="90" /><line x1="25" y1="90" x2="35" y2="110" stroke="#ff4757" />` + svgFooter },
+            { title: "5단계: 최종 보스! 🏋️ [하프 스쿼트]", desc: "엉덩이를 낮추고 기마 자세로 앉으세요!", svg: svgHeader + `<line x1="50" y1="45" x2="25" y2="40" /><line x1="25" y1="40" x2="15" y2="25" /><line x1="50" y1="45" x2="75" y2="40" /><line x1="75" y1="40" x2="85" y2="25" /><line x1="50" y1="80" x2="30" y2="95" /><line x1="30" y1="95" x2="25" y2="120" /><line x1="50" y1="80" x2="70" y2="95" /><line x1="70" y1="95" x2="75" y2="120" />` + svgFooter }
+        ];
+
+        let currentStep = 0;
+        let isStepLocked = false; 
+        let isGameActive = false;
+        let elapsedSeconds = 0;
+        let gameTimer = null;
+        
+        // 점수제 변수
+        let currentScore = 0;
+        let currentCombo = 0;
+
+        // --- MediaPipe Pose 초기화 ---
+        const pose = new Pose({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+        });
+        pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+        pose.onResults(onPoseResults);
+
+        function onPoseResults(results) {
+            if (!isGameActive) return;
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.poseLandmarks) {
+                const landmarks = results.poseLandmarks;
+                drawStudentSkeleton(landmarks);
+
+                if (!isStepLocked) {
+                    checkPoseLogic(landmarks);
+                }
+            }
+        }
+
+        // --- 실시간 관절 구동 매핑 판정식 ---
+        function checkPoseLogic(lm) {
+            const leftWrist = lm[15], rightWrist = lm[16];
+            const leftShoulder = lm[11], rightShoulder = lm[12];
+            const leftHip = lm[23], rightHip = lm[24];
+            const leftAnkle = lm[27], rightAnkle = lm[28];
+            const leftKnee = lm[25], rightKnee = lm[26];
+
+            const shoulderWidth = Math.abs(leftShoulder.x - rightShoulder.x);
+            let isSuccess = false;
+
+            switch(currentStep) {
+                case 0: // 만세
+                    if (leftWrist.y < leftShoulder.y && rightWrist.y < rightShoulder.y) isSuccess = true;
+                    break;
+                case 1: // 양손 수평
+                    if (Math.abs(leftWrist.x - rightWrist.x) > shoulderWidth * 2.5) isSuccess = true;
+                    break;
+                case 2: // 양발 벌리기
+                    if (Math.abs(leftAnkle.x - rightAnkle.x) > shoulderWidth * 2.0) isSuccess = true;
+                    break;
+                case 3: // 한 발 들기
+                    if (Math.abs(leftAnkle.y - rightAnkle.y) > 0.08) isSuccess = true;
+                    break;
+                case 4: // 스쿼트 판정 (어깨 정점과 골반 정점의 수직 거리가 극도로 압축될 때 판단)
+                    const hipShoulderDist = Math.abs(leftShoulder.y - leftHip.y);
+                    if (hipShoulderDist < 0.16) isSuccess = true;
+                    break;
+            }
+
+            if (isSuccess) {
+                triggerStepSuccess();
+            }
+        }
+
+        // --- 콤보 누적식 스코어 가산 및 클리어 모듈 ---
+        function triggerStepSuccess() {
+            isStepLocked = true;
+            
+            // 콤보 및 점수 계산 보너스 (빨리 깨면 점수가 더 높음)
+            currentCombo++;
+            const timeBonus = Math.max(10, 100 - (elapsedSeconds * 2));
+            const addedScore = (100 + timeBonus) * currentCombo;
+            currentScore += addedScore;
+
+            // HUD 반영
+            scoreView.textContent = `SCORE: ${currentScore}`;
+            comboView.textContent = `${currentCombo} COMBO 🔥`;
+            comboView.style.display = 'block';
+
+            // PERFECT 이펙트 개시
+            feedbackOverlay.style.display = 'flex';
+
+            const currentRow = document.getElementById(`step-${currentStep}`);
+            currentRow.className = 'order-item clear';
+            currentRow.querySelector('.status').textContent = 'CLEAR';
+
+            currentStep++;
+
+            setTimeout(() => {
+                feedbackOverlay.style.display = 'none';
+                
+                if (currentStep >= missions.length) {
+                    endGame(true);
+                } else {
+                    isStepLocked = false;
+                    updateGameUI();
+                }
+            }, 1000); 
+        }
+
+        function updateGameUI() {
+            const m = missions[currentStep];
+            missionBar.innerHTML = `⭐ GO STAGE: <b>${m.title}</b>`;
+            poseVisualBox.innerHTML = m.svg;
+            poseDesc.innerHTML = `${m.title}<br><span style='font-size:12px; color:#aaa;'>${m.desc}</span>`;
+
+            for(let i=0; i<missions.length; i++) {
+                const row = document.getElementById(`step-${i}`);
+                if (i === currentStep) {
+                    row.classList.add('current');
+                    row.querySelector('.status').textContent = 'MATCHING';
+                } else if(i > currentStep) {
+                    row.className = 'order-item';
+                    row.querySelector('.status').textContent = '대기';
+                }
+            }
+        }
+
+        // --- 오락실 그래픽 느낌의 관절선 렌더링링 ---
+        function drawStudentSkeleton(landmarks) {
+            const connections = [
+                [11, 12], [11, 23], [12, 24], [23, 24], 
+                [11, 13], [13, 15], [12, 14], [14, 16], 
+                [23, 25], [25, 27], [24, 26], [26, 28]  
+            ];
+            const cw = canvasElement.width;
+            const ch = canvasElement.height;
+
+            // 네온 트랙 라인
+            canvasCtx.save();
+            canvasCtx.strokeStyle = '#00f2fe';
+            canvasCtx.shadowBlur = 10;
+            canvasCtx.shadowColor = '#00f2fe';
+            canvasCtx.lineWidth = 6;
+            canvasCtx.lineCap = 'round';
+
+            connections.forEach(([i, j]) => {
+                const pt1 = landmarks[i];
+                const pt2 = landmarks[j];
+                if (pt1.visibility > 0.5 && pt2.visibility > 0.5) {
+                    canvasCtx.beginPath();
+                    canvasCtx.moveTo(pt1.x * cw, pt1.y * ch);
+                    canvasCtx.lineTo(pt2.x * cw, pt2.y * ch);
+                    canvasCtx.stroke();
+                }
+            });
+
+            // 핵심 액티브 조인트 포인트 하이라이트트
+            canvasCtx.fillStyle = '#ff4757';
+            canvasCtx.shadowColor = '#ff4757';
+            [15, 16, 25, 26, 27, 28].forEach(idx => {
+                const pt = landmarks[idx];
+                if(pt.visibility > 0.5) {
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(pt.x * cw, pt.y * ch, 9, 0, Math.PI * 2);
+                    canvasCtx.fill();
+                }
+            });
+            canvasCtx.restore();
+        }
+
+        function startGame() {
+            clearInterval(gameTimer);
+            gameOverScreen.style.display = 'none';
+            feedbackOverlay.style.display = 'none';
+            
+            currentStep = 0;
+            elapsedSeconds = 0;
+            currentScore = 0;
+            currentCombo = 0;
+            isStepLocked = false;
+            isGameActive = true;
+            
+            scoreView.textContent = "SCORE: 0";
+            comboView.style.display = 'none';
+            document.getElementById('timer').textContent = '0초';
+            updateGameUI();
+
+            gameTimer = setInterval(() => {
+                elapsedSeconds++;
+                document.getElementById('timer').textContent = `${elapsedSeconds}초`;
+            }, 1000);
+        }
+
+        function endGame(isSuccess = false) {
+            isGameActive = false;
+            clearInterval(gameTimer);
+            if (isSuccess) {
+                // 남은 시간 보너스 최종 합산
+                const finalTimeBonus = Math.max(0, 1000 - (elapsedSeconds * 10));
+                currentScore += finalTimeBonus;
+                scoreView.textContent = `SCORE: ${currentScore}`;
+
+                document.getElementById('final-score').textContent = `최종 누적 스코어: ${currentScore} 점 (시간: ${elapsedSeconds}초)`;
+                gameOverScreen.style.display = 'flex';
+                missionBar.innerHTML = `🏁 미션 클리어! 종합 랭킹 기록 갱신 완료.`;
+            }
+        }
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                try {
+                    await pose.send({image: videoElement});
+                } catch(e) {}
+            },
+            width: 680, height: 520
+        });
+
+        camera.start().then(() => {
+            poseVisualBox.innerHTML = missions[0].svg;
+            missionBar.innerHTML = "👉 준비 완료! [게임 개시 / RESTART]를 눌러 챌린지를 시작하세요!";
+        }).catch(err => {
+            missionBar.innerHTML = "❌ 카메라 장치를 로드할 수 없습니다.";
+        });
+    </script>
+</body>
+</html>
